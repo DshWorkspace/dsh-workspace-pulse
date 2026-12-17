@@ -15,3 +15,7 @@
   font-weight: 600;
   line-height: 1;
 }
+
+[data-dsh-workspace-pulse="unread"] {
+  color: var(--dsw-alias-state-success-primary, currentColor);
+}

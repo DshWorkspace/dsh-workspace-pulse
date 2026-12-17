@@ -2,7 +2,7 @@
   "name": "dsh-workspace-pulse",
   "version": "0.1.2",
   "icon": "./assets/workspace-pulse-icon.svg",
-  "description": "DeepSeek Harness Web 折叠工作区的运行会话计数",
+  "description": "DeepSeek Harness Web 折叠工作区的未读和运行中会话计数",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/DshWorkspace/dsh-workspace-pulse.git"

@@ -1,11 +1,17 @@
-import { runningCounts } from './activity.js'
+import { activityCounts } from './activity.js'
 import { observeBadges } from './badges.js'
 
 const namespace = 'dsh-workspace-pulse'
 const sidebar = 'sidebar.workspaces'
 const strings = {
-  zh: { one: '{count} 个会话正在运行', many: '{count} 个会话正在运行' },
-  en: { one: '{count} session running', many: '{count} sessions running' },
+  zh: {
+    unreadOne: '{count} 个未读会话', unreadMany: '{count} 个未读会话',
+    runningOne: '{count} 个会话正在运行', runningMany: '{count} 个会话正在运行',
+  },
+  en: {
+    unreadOne: '{count} unread session', unreadMany: '{count} unread sessions',
+    runningOne: '{count} session running', runningMany: '{count} sessions running',
+  },
 }
 
 export const inject = ['sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus', 'slots', 'locale']
@@ -18,13 +24,13 @@ export function apply(ctx) {
     const status = ctx.uiSession.sessionStatus
     const sessions = ctx.sessions.list
     const workspaces = ctx.workspaces.list
-    const badges = observeBadges(document, count => t(count === 1 ? 'one' : 'many', { count }))
+    const badges = observeBadges(document, (kind, count) => t(kind + (count === 1 ? 'One' : 'Many'), { count }))
     let view
     let stopView
 
     function refreshCounts() {
       const settings = view?.getSnapshot()
-      badges.update(settings ? runningCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(), settings) : new Map())
+      badges.update(settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(), settings) : new Map())
     }
 
     function followView() {

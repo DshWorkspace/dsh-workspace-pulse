@@ -75,10 +75,13 @@ async function seedWorkspaces(home) {
 }
 
 await mkdir(runtime, { recursive: true })
+process.env.TMPDIR = runtime
 const home = await mkdtemp(join(runtime, 'web-'))
 const { server, runs } = await startModel()
 const env = {
   ...process.env,
+  HOME: home,
+  TMPDIR: home,
   DSH_HOME: home,
   DEEPSEEK_API_KEY: 'workspace-pulse-local-test',
   DEEPSEEK_BASE_URL: `http://127.0.0.1:${server.address().port}`,
@@ -107,7 +110,10 @@ try {
   await plugin('add', artifact)
   const url = await startWeb()
   const origin = new URL(url).origin
-  browser = await chromium.launch({ executablePath: process.env.DSH_WORKSPACE_PULSE_CHROMIUM, headless: true })
+  // Chromium 的 Unix 套接字路径长度有限，临时目录少嵌套两层。
+  browser = await chromium.launch({
+    executablePath: process.env.DSH_WORKSPACE_PULSE_CHROMIUM, env: { ...env, TMPDIR: root }, headless: true,
+  })
   const page = await browser.newPage({ viewport: { width: 1400, height: 960 }, locale: 'en-US' })
   page.setDefaultTimeout(10_000)
   const errors = []
@@ -124,7 +130,8 @@ try {
   const child = row('Pulse Child')
   const other = row('Pulse Other')
   const badge = '[data-dsh-workspace-pulse]'
-  const count = (workspace, n) => workspace.getByRole('img', { name: `${n} session${n === 1 ? '' : 's'} running` })
+  const running = (workspace, n) => workspace.getByRole('img', { name: `${n} session${n === 1 ? '' : 's'} running`, exact: true })
+  const unread = workspace => workspace.getByRole('img', { name: '1 unread session', exact: true })
   const main = page.locator('[data-slot="main"]')
   const current = main.locator('[data-conversation-session]:visible')
 
@@ -141,6 +148,7 @@ try {
     await workspace.getByRole('button', { name: `New session in ${title}`, exact: true }).click()
     const next = reuseDraft ? current : main.locator(`[data-conversation-session]:not([data-conversation-session="${previous}"]):visible`)
     await send(next, prompt)
+    return page.locator(`[data-row-key="session:${await next.getAttribute('data-conversation-session')}"]`)
   }
 
   async function collapse(workspace) {
@@ -148,39 +156,71 @@ try {
     assert.equal(await workspace.getAttribute('aria-expanded'), 'false')
   }
 
-  await startSession(parent, 'Pulse Parent', prompts[0], true)
-  await startSession(parent, 'Pulse Parent', prompts[1])
+  async function checkPair(workspace) {
+    await unread(workspace).waitFor()
+    await running(workspace, 1).waitFor()
+    const badges = await workspace.locator(badge).evaluateAll(nodes => nodes.map(node => ({
+      label: node.getAttribute('aria-label'),
+      text: node.textContent,
+      color: getComputedStyle(node).color.match(/\d+/g).map(Number),
+      left: node.getBoundingClientRect().left,
+      right: node.getBoundingClientRect().right,
+    })))
+    assert.deepEqual(badges.map(b => [b.label, b.text]), [['1 unread session', '1'], ['1 session running', '1']])
+    const [left, right] = badges
+    assert.ok(left.right <= right.left)
+    assert.ok(left.color[1] > Math.max(left.color[0], left.color[2]))
+    assert.ok(right.color[2] > Math.max(right.color[0], right.color[1]))
+  }
+
+  const first = await startSession(parent, 'Pulse Parent', prompts[0], true)
+  const second = await startSession(parent, 'Pulse Parent', prompts[1])
   await collapse(parent)
-  await count(parent, 2).waitFor()
-  assert.equal(await count(parent, 2).textContent(), '2')
+  await running(parent, 2).waitFor()
+  assert.equal(await running(parent, 2).textContent(), '2')
   assert.equal(await other.locator(badge).count(), 0)
   await parent.click()
   await parent.locator(badge).waitFor({ state: 'detached' })
   await collapse(parent)
-  await count(parent, 2).waitFor()
+  await running(parent, 2).waitFor()
   runs.get(prompts[0]).finish.resolve()
-  await count(parent, 1).waitFor()
+  await checkPair(parent)
   runs.get(prompts[1]).finish.resolve()
+  await running(parent, 1).waitFor({ state: 'detached' })
+  await unread(parent).waitFor()
+  await parent.click()
+  await parent.locator(badge).first().waitFor({ state: 'detached' })
+  await first.locator('[data-state="done"]').waitFor()
+  await first.click()
+  await first.locator('[data-state="done"]').waitFor({ state: 'detached' })
+  await collapse(parent)
   await parent.locator(badge).waitFor({ state: 'detached' })
 
+  await parent.click()
+  await second.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Mark as unread' }).click()
+  await second.locator('[data-state="done"]').waitFor()
+  await collapse(parent)
+  await unread(parent).waitFor()
   await startSession(child, 'Pulse Child', prompts[2])
   await collapse(child)
-  await count(child, 1).waitFor()
-  assert.equal(await parent.locator(badge).count(), 0)
+  await running(child, 1).waitFor()
+  assert.equal(await parent.locator(badge).count(), 1)
+  await unread(parent).waitFor()
   await page.getByRole('button', { name: 'View options' }).click()
   await page.getByText('Workspace Tree', { exact: true }).click()
-  await count(parent, 1).waitFor()
+  await checkPair(parent)
   await child.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Account menu', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Plugins', exact: true }).click()
   const card = page.locator(`[data-plugin-package="${pkg.name}"]`)
-  await count(parent, 1).waitFor()
+  await running(parent, 1).waitFor()
   await card.getByRole('switch').click()
-  await page.locator(badge).waitFor({ state: 'detached' })
+  await page.locator(badge).first().waitFor({ state: 'detached' })
   await parent.waitFor()
   assert.deepEqual(errors, [])
-  console.log('通过 DSH Web 验收：2 → 1 → 隐藏、展开与折叠、嵌套汇总和运行中停用插件')
+  console.log('通过 DSH Web 验收：绿左蓝右、完成未读、已读清除、手动标未读、折叠汇总和停用清理')
 } finally {
   await browser?.close()
   for (const run of runs.values()) run.finish.resolve()

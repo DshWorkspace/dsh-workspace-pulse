@@ -1,9 +1,16 @@
 import { deriveGroups, owningParentFolder } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 
 /** 使用原生侧栏的完整会话投影汇总活动，保留分组与筛选规则。 */
-export function runningCounts(workspaces, sessions, statuses, view) {
+export function activityCounts(workspaces, sessions, statuses, view) {
   const counts = new Map()
   if (view.groupBy === 'flat') return counts
+
+  function add(workspaceId, unread, running) {
+    const total = counts.get(workspaceId) ?? { unread: 0, running: 0 }
+    total.unread += unread
+    total.running += running
+    counts.set(workspaceId, total)
+  }
 
   // 让原生投影提供每组完整列表，侧栏的折叠和「显示更多」不影响计数。
   const groups = deriveGroups(sessions, workspaces.items, {
@@ -17,13 +24,18 @@ export function runningCounts(workspaces, sessions, statuses, view) {
   const paths = [...idsByPath.keys()]
   for (const group of groups) {
     if (group.workspaceId === undefined) continue
-    const count = group.sessions.filter(session => session.running || session.runningSubagentCount > 0).length
-    if (!count) continue
-    counts.set(group.workspaceId, (counts.get(group.workspaceId) ?? 0) + count)
+    let unread = 0
+    let running = 0
+    for (const session of group.sessions) {
+      // DSH 会保留上一轮的未读标记，运行或等待交互时会话行不显示绿点。
+      if (session.running || session.runningSubagentCount > 0) running++
+      else if (session.completed && !session.failed && !session.archived && !session.blank && !session.pendingInteraction) unread++
+    }
+    if (!unread && !running) continue
+    add(group.workspaceId, unread, running)
     if (nested) {
       for (let path = owningParentFolder(group.cwd, paths); path !== undefined; path = owningParentFolder(path, paths)) {
-        const id = idsByPath.get(path)
-        counts.set(id, (counts.get(id) ?? 0) + count)
+        add(idsByPath.get(path), unread, running)
       }
     }
   }

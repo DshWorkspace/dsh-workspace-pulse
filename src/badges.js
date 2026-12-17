@@ -14,30 +14,38 @@ export function observeBadges(document, labelFor) {
   let queued = false
   let disposed = false
 
+  function renderBadge(row, kind, count, before) {
+    let badge = row.querySelector(`:scope > [data-dsh-workspace-pulse="${kind}"]`)
+    if (!count) {
+      badge?.remove()
+      return
+    }
+    if (!badge) {
+      badge = document.createElement('span')
+      badge.setAttribute('data-dsh-workspace-pulse', kind)
+      badge.setAttribute('role', 'img')
+      row.insertBefore(badge, before)
+    }
+    const text = String(count)
+    const label = labelFor(kind, count)
+    if (badge.textContent !== text) badge.textContent = text
+    if (badge.title !== label) {
+      badge.title = label
+      badge.setAttribute('aria-label', label)
+    }
+    return badge
+  }
+
   function render() {
     queued = false
     if (disposed) return
     for (const row of document.querySelectorAll(`${listSelector} ${rowSelector}`)) {
       const id = row.getAttribute('data-row-key').slice('workspace:'.length)
-      const count = counts.get(id)
-      let badge = row.querySelector(`:scope > ${badgeSelector}`)
-      if (count === undefined || row.getAttribute('aria-expanded') !== 'false') {
-        badge?.remove()
-        continue
-      }
-      if (!badge) {
-        badge = document.createElement('span')
-        badge.setAttribute('data-dsh-workspace-pulse', '')
-        badge.setAttribute('role', 'img')
-        row.insertBefore(badge, row.lastElementChild)
-      }
-      const text = String(count)
-      const label = labelFor(count)
-      if (badge.textContent !== text) badge.textContent = text
-      if (badge.title !== label) {
-        badge.title = label
-        badge.setAttribute('aria-label', label)
-      }
+      const activity = row.getAttribute('aria-expanded') === 'false' ? counts.get(id) : undefined
+      // 从操作按钮往左插入，任一计数重新出现时仍保持绿左蓝右。
+      const actions = row.lastElementChild
+      const running = renderBadge(row, 'running', activity?.running, actions)
+      renderBadge(row, 'unread', activity?.unread, running ?? actions)
     }
     observer.takeRecords()
   }
