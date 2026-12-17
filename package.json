@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-pulse",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DeepSeek Harness Web 折叠工作区的运行会话计数",
   "repository": {
     "type": "git",
