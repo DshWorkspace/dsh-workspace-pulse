@@ -4,7 +4,7 @@
   "description": "DeepSeek Harness Web 折叠工作区的运行会话计数",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lingsamuel/dsh-workspace-pulse.git"
+    "url": "git+https://github.com/DshWorkspace/dsh-workspace-pulse.git"
   },
   "type": "module",
   "engines": {
