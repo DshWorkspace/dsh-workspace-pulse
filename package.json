@@ -1,6 +1,7 @@
 {
   "name": "dsh-workspace-pulse",
   "version": "0.1.2",
+  "icon": "./assets/workspace-pulse-icon.svg",
   "description": "DeepSeek Harness Web 折叠工作区的运行会话计数",
   "repository": {
     "type": "git",
@@ -17,6 +18,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "assets/workspace-pulse-icon.svg",
     "src/host.js",
     "dist/",
     "cordis.patch.yml",

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26" role="img" aria-labelledby="title">
+  <title id="title">DSH Workspace Pulse</title>
+  <style>
+    :root { color: #15171c }
+    .accent { color: #315efb }
+    @media (prefers-color-scheme: dark) {
+      :root { color: #f4f5f7 }
+      .accent { color: #7ea5ff }
+    }
+  </style>
+  <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+        d="M3.5 10A8.15 8.15 0 0 1 11.4 4H15a8 8 0 0 1 7.7 6m-.2 6.25A8.2 8.2 0 0 1 15 21h-3.75c-.8 0-1.6-.1-2.35-.3L4.25 23l.95-5.75"/>
+  <path class="accent" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round"
+        d="M3 13.5h5.75L11.5 8l3.25 9.25 2-4H23"/>
+</svg>
