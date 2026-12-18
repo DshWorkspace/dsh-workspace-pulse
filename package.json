@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-pulse",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "icon": "./assets/workspace-pulse-icon.svg",
   "description": "DeepSeek Harness Web 折叠工作区的未读和运行中会话计数",
   "repository": {
