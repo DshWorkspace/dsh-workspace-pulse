@@ -19,3 +19,9 @@
 [data-dsh-workspace-pulse="unread"] {
   color: var(--dsw-alias-state-success-primary, currentColor);
 }
+
+@media (hover: hover) {
+  [role="treeitem"]:hover > [data-dsh-workspace-pulse] {
+    display: none;
+  }
+}

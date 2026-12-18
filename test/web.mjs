@@ -154,6 +154,7 @@ try {
   async function collapse(workspace) {
     if (await workspace.getAttribute('aria-expanded') === 'true') await workspace.click()
     assert.equal(await workspace.getAttribute('aria-expanded'), 'false')
+    await main.hover()
   }
 
   async function checkPair(workspace) {
@@ -185,6 +186,12 @@ try {
   await running(parent, 2).waitFor()
   runs.get(prompts[0]).finish.resolve()
   await checkPair(parent)
+  await parent.hover()
+  await parent.getByRole('button', { name: 'New session in Pulse Parent', exact: true }).waitFor()
+  assert.equal(await parent.locator(`${badge}:visible`).count(), 0)
+  await other.hover()
+  await unread(parent).waitFor()
+  await running(parent, 1).waitFor()
   runs.get(prompts[1]).finish.resolve()
   await running(parent, 1).waitFor({ state: 'detached' })
   await unread(parent).waitFor()
@@ -220,7 +227,7 @@ try {
   await page.locator(badge).first().waitFor({ state: 'detached' })
   await parent.waitFor()
   assert.deepEqual(errors, [])
-  console.log('通过 DSH Web 验收：绿左蓝右、完成未读、已读清除、手动标未读、折叠汇总和停用清理')
+  console.log('通过 DSH Web 验收：绿左蓝右、悬停隐藏与移开恢复、完成未读、已读清除、手动标未读、折叠汇总和停用清理')
 } finally {
   await browser?.close()
   for (const run of runs.values()) run.finish.resolve()
