@@ -27,11 +27,12 @@ export function apply(ctx) {
     const badges = observeBadges(document, (kind, count) => t(kind + (count === 1 ? 'One' : 'Many'), { count }))
     let view
     let stopView
+    let groupRows
 
     function refreshCounts() {
       const settings = view?.getSnapshot()
       badges.update(settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(),
-        settings, sidebarFilter?.getSnapshot().filterRows) : new Map())
+        settings, sidebarFilter?.getSnapshot().filterRows, groupRows) : new Map())
     }
 
     function followView() {
@@ -53,6 +54,18 @@ export function apply(ctx) {
     ]
     if (sidebarFilter) stop.push(sidebarFilter.subscribe(refreshCounts))
     followView()
+    // Order 可以先于或晚于 Pulse 启用。退出分组或停用 Order 时立即恢复原生视图计数。
+    ctx.inject(['workspaceGroupRows'], scope => scope.effect(() => {
+      const stopRows = scope.workspaceGroupRows.observe(rows => {
+        groupRows = rows
+        refreshCounts()
+      })
+      return () => {
+        stopRows()
+        groupRows = undefined
+        refreshCounts()
+      }
+    }))
     return () => {
       stopView?.()
       for (const dispose of stop) dispose()

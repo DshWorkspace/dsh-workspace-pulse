@@ -1,7 +1,7 @@
 import css from './badges.css'
 
 const listSelector = '[data-sidebar-list-area]'
-const rowSelector = '[role="treeitem"][data-row-key^="workspace:"]'
+const rowSelector = '[role="treeitem"]:is([data-row-key^="workspace:"], [data-row-key^="group:"])'
 const badgeSelector = '[data-dsh-workspace-pulse]'
 
 /** 原生 Workspace 行没有标记插槽，使用行身份添加可独立清除的数字。 */
@@ -40,7 +40,7 @@ export function observeBadges(document, labelFor) {
     queued = false
     if (disposed) return
     for (const row of document.querySelectorAll(`${listSelector} ${rowSelector}`)) {
-      const id = row.getAttribute('data-row-key').slice('workspace:'.length)
+      const id = row.getAttribute('data-row-key')
       const activity = row.getAttribute('aria-expanded') === 'false' ? counts.get(id) : undefined
       // 从操作按钮往左插入，任一计数重新出现时仍保持绿左蓝右。
       const actions = row.lastElementChild

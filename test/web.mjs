@@ -14,6 +14,8 @@ import pkg from '../package.json' with { type: 'json' }
 const root = resolve(import.meta.dirname, '..')
 const runtime = join(root, '.runtime')
 const dsh = process.env.DSH_WORKSPACE_PULSE_DSH_BIN ?? 'dsh'
+const order = process.env.DSH_ORDER_PLUGIN
+const codex = process.env.DSH_CODEX_PLUGIN
 const artifact = join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`)
 const prompts = ['Hold fixture one', 'Hold fixture two', 'Hold fixture child']
 
@@ -107,21 +109,30 @@ async function startWeb() {
 try {
   await writeFile(join(home, 'package.json'), '{"name":"pulse-web-fixture","private":true}')
   await seedWorkspaces(home)
-  await plugin('add', artifact)
+  const packages = [artifact]
+  if (order) packages.push(resolve(order))
+  if (process.argv.includes('--order-first')) packages.reverse()
+  if (codex) {
+    packages.push(resolve(codex))
+    env.CODEX_HOME = home
+    env.DSH_CODEX_SOCKET = join(home, 'offline.sock')
+  }
+  await plugin('add', ...packages)
   const url = await startWeb()
   const origin = new URL(url).origin
   // Chromium 的 Unix 套接字路径长度有限，临时目录少嵌套两层。
   browser = await chromium.launch({
     executablePath: process.env.DSH_WORKSPACE_PULSE_CHROMIUM, env: { ...env, TMPDIR: root }, headless: true,
   })
-  const page = await browser.newPage({ viewport: { width: 1400, height: 960 }, locale: 'en-US' })
+  const context = await browser.newContext({ viewport: { width: 1400, height: 960 }, locale: 'en-US' })
+  const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text())
   })
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
   await page.goto(url)
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
@@ -174,6 +185,111 @@ try {
     assert.ok(right.color[2] > Math.max(right.color[0], right.color[1]))
   }
 
+  const menu = name => page.getByRole('menuitem', { name, exact: true })
+  const group = title => page.locator('[data-row-key^="group:"]').filter({ has: page.getByText(title, { exact: true }) })
+  async function option(name) {
+    await page.getByRole('button', { name: 'View options', exact: true }).click()
+    await menu(name).click()
+  }
+
+  // 使用真实的移动、复制和折叠操作。父目录与子目录的物理关系只在原生树中参与计数。
+  async function checkGroups() {
+    async function nameGroup(name) {
+      const input = page.getByRole('textbox', { name: 'Group name' })
+      await input.fill(name)
+      await input.press('Enter')
+      await group(name).waitFor()
+    }
+    async function place(workspace, action, destination) {
+      await workspace.click({ button: 'right' })
+      await menu(action).hover()
+      await menu(destination).click()
+    }
+    const projects = group('Recent projects')
+    const sessions = group('Recent sessions')
+    const outer = group('Outer')
+    const inner = group('Inner')
+    await option('By group')
+    await collapse(projects)
+    await collapse(sessions)
+    await running(projects, 1).waitFor()
+    await running(sessions, 1).waitFor()
+    await sessions.click()
+    await page.locator('[data-row-key^="session:recent:"]').click({ button: 'middle' })
+    await page.getByText('Sessions with new activity will appear here', { exact: true }).waitFor()
+    await collapse(sessions)
+    await running(projects, 1).waitFor()
+    assert.equal(await sessions.locator(badge).count(), 0)
+    await collapse(parent)
+    await unread(parent).waitFor()
+    assert.equal(await parent.locator(badge).count(), 1)
+    await collapse(child)
+    await running(child, 1).waitFor()
+    await option('New group…')
+    await nameGroup('Outer')
+    await outer.click({ button: 'right' })
+    await menu('New subgroup…').click()
+    await nameGroup('Inner')
+    await place(parent, 'Move to group', 'Outer / Inner')
+    await place(child, 'Move to group', 'Outer / Inner')
+    await place(parent, 'Create copy in', 'Outer')
+    await parent.nth(1).waitFor()
+    await main.hover()
+    await unread(parent.nth(0)).waitFor()
+    await unread(parent.nth(1)).waitFor()
+    await collapse(inner)
+    await checkPair(inner)
+    await collapse(outer)
+    await inner.waitFor({ state: 'detached' })
+    await checkPair(outer)
+    await outer.hover()
+    assert.equal(await outer.locator(badge + ':visible').count(), 0)
+    await outer.getByRole('button', { name: 'Pin group' }).click()
+    await main.hover()
+    await checkPair(outer)
+    await outer.click()
+    await outer.locator(badge).first().waitFor({ state: 'detached' })
+    await checkPair(inner)
+    await collapse(outer)
+    await option('In one list')
+    await outer.waitFor({ state: 'detached' })
+    assert.equal(await page.locator(badge).count(), 0)
+    await option('By group')
+    await checkPair(outer)
+    await option('Workspace Tree')
+    await checkPair(parent)
+    await option('By group')
+    await checkPair(outer)
+    console.log('分组嵌套、副本去重、智能组、悬停置顶和切换原生视图通过')
+  }
+
+  // 同一个 Host 的聚合页复用分组。用空 Codex 清单隔离个人数据，实际的 DSH 会话仍在运行。
+  async function checkSources() {
+    const aggregate = await context.newPage()
+    aggregate.setDefaultTimeout(10000)
+    aggregate.on('pageerror', error => errors.push(error.message))
+    await aggregate.route('**/api/codex/catalog*', route => route.fulfill({ json: {
+      projects: [], threads: [], workspacePaths: {}, complete: true,
+    } }))
+    await aggregate.route('**/api/codex/archived*', route => route.fulfill({ json: { threads: [], workspacePaths: {} } }))
+    const address = new URL(page.url())
+    address.searchParams.set('mode', 'aggregate')
+    await aggregate.goto(address.href)
+    const outer = aggregate.locator('[data-row-key^="group:"]').filter({ hasText: 'Outer' })
+    const projects = aggregate.locator('[data-row-key="group:projects"]')
+    await running(outer, 1).waitFor()
+    await running(projects, 1).waitFor()
+    await aggregate.getByRole('button', { name: 'View options' }).click()
+    await aggregate.getByRole('menuitem', { name: 'DSH', exact: true }).click()
+    await aggregate.locator(badge).first().waitFor({ state: 'detached' })
+    await outer.waitFor()
+    await aggregate.getByRole('menuitem', { name: 'All', exact: true }).click()
+    await running(outer, 1).waitFor()
+    await running(projects, 1).waitFor()
+    await aggregate.close()
+    console.log('聚合页切换 Agents 后，父组和最近项目计数随来源更新')
+  }
+
   const first = await startSession(parent, 'Pulse Parent', prompts[0], true)
   const second = await startSession(parent, 'Pulse Parent', prompts[1])
   await collapse(parent)
@@ -209,23 +325,53 @@ try {
   await second.locator('[data-state="done"]').waitFor()
   await collapse(parent)
   await unread(parent).waitFor()
+  if (order) {
+    await option('By group')
+    await option('Recent projects')
+    await group('Recent projects').waitFor()
+    await option('Recent sessions')
+    await group('Recent sessions').waitFor()
+    await option('WorkSpace')
+  }
   await startSession(child, 'Pulse Child', prompts[2])
   await collapse(child)
   await running(child, 1).waitFor()
   assert.equal(await parent.locator(badge).count(), 1)
   await unread(parent).waitFor()
-  await page.getByRole('button', { name: 'View options' }).click()
-  await page.getByText('Workspace Tree', { exact: true }).click()
+  await option('Workspace Tree')
   await checkPair(parent)
   await child.waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'Account menu', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Plugins', exact: true }).click()
+  if (order) await checkGroups()
+  if (order && codex) await checkSources()
+  // 0.3 将插件管理移到了侧栏，0.2 仍从设置对话框进入。
+  const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
+  if (!await plugins.isVisible()) {
+    await page.getByRole('button', { name: 'Account menu', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  }
+  await plugins.click()
   const card = page.locator(`[data-plugin-package="${pkg.name}"]`)
-  await running(parent, 1).waitFor()
+  if (order) {
+    const toggle = page.locator('[data-plugin-package="dsh-ws-order"]').getByRole('switch')
+    await toggle.click()
+    await group('Outer').waitFor({ state: 'detached' })
+    await checkPair(parent)
+    await toggle.click()
+    await checkPair(group('Outer'))
+    runs.get(prompts[2]).finish.resolve()
+    await running(group('Outer'), 1).waitFor({ state: 'detached' })
+    await running(group('Recent projects'), 1).waitFor({ state: 'detached' })
+    await group('Outer').locator('[data-dsh-workspace-pulse="unread"]').waitFor()
+  } else await running(parent, 1).waitFor()
   await card.getByRole('switch').click()
   await page.locator(badge).first().waitFor({ state: 'detached' })
-  await parent.waitFor()
+  await (order ? group('Outer') : parent).waitFor()
+  if (order) {
+    // 分组保持折叠，没有新的树操作，重新启用 Pulse 也要立即取得当前成员。
+    await card.getByRole('switch').click()
+    await group('Outer').locator('[data-dsh-workspace-pulse="unread"]').waitFor()
+    console.log('两个插件分别停用和重新启用后，计数随当前视图恢复')
+  }
   assert.deepEqual(errors, [])
   console.log('通过 DSH Web 验收：绿左蓝右、悬停隐藏与移开恢复、完成未读、已读清除、手动标未读、折叠汇总和停用清理')
 } finally {

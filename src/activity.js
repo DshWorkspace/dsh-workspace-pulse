@@ -1,15 +1,16 @@
 import { deriveGroups, owningParentFolder } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 
-/** 使用原生侧栏的完整会话投影汇总活动，保留分组与筛选规则。 */
-export function activityCounts(workspaces, sessions, statuses, view, filterRows) {
+/** 按侧栏行键汇总活动。Order 提供的折叠行已按来源筛选并去重，原生视图按工作区 ID 定位。 */
+export function activityCounts(workspaces, sessions, statuses, view, filterRows, groupRows) {
   const counts = new Map()
-  if (view.groupBy === 'flat') return counts
+  if (!groupRows && view.groupBy === 'flat') return counts
 
   function add(workspaceId, unread, running) {
-    const total = counts.get(workspaceId) ?? { unread: 0, running: 0 }
+    const key = groupRows ? workspaceId : 'workspace:' + workspaceId
+    const total = counts.get(key) ?? { unread: 0, running: 0 }
     total.unread += unread
     total.running += running
-    counts.set(workspaceId, total)
+    counts.set(key, total)
   }
 
   const rowState = {
@@ -17,11 +18,13 @@ export function activityCounts(workspaces, sessions, statuses, view, filterRows)
     pinnedSessionIds: workspaces.pinnedSessionIds,
     archivedFilter: view.archivedFilter,
   }
-  // 聚合页先按侧栏来源筛选，再按可见目录建立父子关系。折叠和「显示更多」不影响计数。
-  const items = filterRows ? filterRows(workspaces.items, sessions, rowState) : workspaces.items
+  // 每个逻辑位置作为一个独立分区，复用原生投影的归档、草稿和子智能体规则。
+  // 按分组时 DSH 仍保留之前的视图偏好，不能再按目录路径累加。
+  const items = groupRows ? Array.from(groupRows, ([workspaceId, sessionIds]) => ({ workspaceId, sessionIds }))
+    : filterRows ? filterRows(workspaces.items, sessions, rowState) : workspaces.items
   const groups = deriveGroups(sessions, items, rowState, statuses, { expandedGroups: items.map(row => row.workspaceId) })
 
-  const nested = view.groupBy === 'workspace-tree'
+  const nested = !groupRows && view.groupBy === 'workspace-tree'
   const idsByPath = new Map(nested ? items.map(({ path, workspaceId }) => [path, workspaceId]) : [])
   const paths = [...idsByPath.keys()]
   for (const group of groups) {
