@@ -10,7 +10,7 @@ dsh plugin --profile web add /绝对路径/dsh-workspace-pulse-0.1.2.tgz
 
 打开 DSH Web，折叠 Workspace 即可查看计数。要停用插件，在「设置 → 插件」中关闭 `dsh-workspace-pulse`。
 
-如需分组计数，在同一 profile 启用支持联动的 `dsh-ws-order`，选择「按分组」。「最近项目」汇总入选工作区的全部会话，「最近会话」只统计该列表中的会话。原行和副本各自显示计数，同一父组内按会话去重。
+如需分组计数，在同一 profile 启用支持联动的 `dsh-ws-manager`，选择「按分组」。「最近项目」汇总入选工作区的全部会话，「最近会话」只统计该列表中的会话。原行和副本各自显示计数，同一父组内按会话去重。
 
 ## 从源码打包
 

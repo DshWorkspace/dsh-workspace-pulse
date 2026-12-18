@@ -225,7 +225,7 @@ try {
     assert.equal(await parent.locator(badge).count(), 1)
     await collapse(child)
     await running(child, 1).waitFor()
-    await option('New group…')
+    await place(parent, 'Move to group', 'New group…')
     await nameGroup('Outer')
     await outer.click({ button: 'right' })
     await menu('New subgroup…').click()
@@ -352,7 +352,7 @@ try {
   await plugins.click()
   const card = page.locator(`[data-plugin-package="${pkg.name}"]`)
   if (order) {
-    const toggle = page.locator('[data-plugin-package="dsh-ws-order"]').getByRole('switch')
+    const toggle = page.locator('[data-plugin-package="dsh-ws-manager"]').getByRole('switch')
     await toggle.click()
     await group('Outer').waitFor({ state: 'detached' })
     await checkPair(parent)
