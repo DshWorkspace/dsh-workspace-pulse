@@ -2,7 +2,7 @@
 
 ## 安装
 
-已在 DeepSeek Harness Web 0.2.3-alpha.3 验证。将下方路径替换为 `.tgz` 安装包的实际路径。
+已在 DeepSeek Harness Web 0.2.3-alpha.3 和 0.3.0-rc.2 验证。将下方路径替换为 `.tgz` 安装包的实际路径。
 
 ```sh
 dsh plugin --profile web add /绝对路径/dsh-workspace-pulse-0.1.2.tgz

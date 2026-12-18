@@ -23,14 +23,15 @@ export function apply(ctx) {
     const t = ctx.locale.bind(namespace)
     const status = ctx.uiSession.sessionStatus
     const sessions = ctx.sessions.list
-    const workspaces = ctx.workspaces.list
+    const { list: workspaces, sidebarFilter } = ctx.workspaces
     const badges = observeBadges(document, (kind, count) => t(kind + (count === 1 ? 'One' : 'Many'), { count }))
     let view
     let stopView
 
     function refreshCounts() {
       const settings = view?.getSnapshot()
-      badges.update(settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(), settings) : new Map())
+      badges.update(settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(),
+        settings, sidebarFilter?.getSnapshot().filterRows) : new Map())
     }
 
     function followView() {
@@ -50,6 +51,7 @@ export function apply(ctx) {
       ctx.locale.subscribe(badges.refresh),
       ctx.slots.subscribe(sidebar, followView),
     ]
+    if (sidebarFilter) stop.push(sidebarFilter.subscribe(refreshCounts))
     followView()
     return () => {
       stopView?.()

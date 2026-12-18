@@ -1,7 +1,7 @@
 import { deriveGroups, owningParentFolder } from '@deepseek-ai/dsh-client-ui-workspace/src/client/tree.ts'
 
 /** 使用原生侧栏的完整会话投影汇总活动，保留分组与筛选规则。 */
-export function activityCounts(workspaces, sessions, statuses, view) {
+export function activityCounts(workspaces, sessions, statuses, view, filterRows) {
   const counts = new Map()
   if (view.groupBy === 'flat') return counts
 
@@ -12,15 +12,17 @@ export function activityCounts(workspaces, sessions, statuses, view) {
     counts.set(workspaceId, total)
   }
 
-  // 让原生投影提供每组完整列表，侧栏的折叠和「显示更多」不影响计数。
-  const groups = deriveGroups(sessions, workspaces.items, {
+  const rowState = {
     archivedSessionIds: workspaces.archivedSessionIds,
     pinnedSessionIds: workspaces.pinnedSessionIds,
     archivedFilter: view.archivedFilter,
-  }, statuses, { expandedGroups: workspaces.items.map(workspace => workspace.workspaceId) })
+  }
+  // 聚合页先按侧栏来源筛选，再按可见目录建立父子关系。折叠和「显示更多」不影响计数。
+  const items = filterRows ? filterRows(workspaces.items, sessions, rowState) : workspaces.items
+  const groups = deriveGroups(sessions, items, rowState, statuses, { expandedGroups: items.map(row => row.workspaceId) })
 
   const nested = view.groupBy === 'workspace-tree'
-  const idsByPath = new Map(nested ? workspaces.items.map(({ path, workspaceId }) => [path, workspaceId]) : [])
+  const idsByPath = new Map(nested ? items.map(({ path, workspaceId }) => [path, workspaceId]) : [])
   const paths = [...idsByPath.keys()]
   for (const group of groups) {
     if (group.workspaceId === undefined) continue

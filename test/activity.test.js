@@ -57,6 +57,19 @@ test('未读数与原生绿点一致，已读后扣除，运行和等待交互�
   assert.equal(activityCounts(workspaces, list, statuses, { ...view, groupBy: 'flat' }).size, 0)
 })
 
+test('按侧栏筛选后的成员计算绿蓝数字和父级汇总，切换来源不修改原列表', () => {
+  const list = sessionList(session('one'), session('two', { running: true }), session('child'))
+  const workspaces = { items: [workspace('a', '/a', 'one', 'two'), workspace('b', '/a/b', 'child')],
+    archivedSessionIds: [], pinnedSessionIds: [] }
+  const statuses = new Map([['one', { completionUnread: true }], ['child', { completionUnread: true }]])
+  const tree = { ...view, groupBy: 'workspace-tree' }
+  const count = rows => activityCounts(workspaces, list, statuses, tree, rows).get('a')
+  assert.deepEqual(count(([parent]) => [{ ...parent, sessionIds: ['two'] }]), { unread: 0, running: 1 })
+  assert.deepEqual(count(([parent, child]) => [{ ...parent, sessionIds: [] }, child]), { unread: 1, running: 0 })
+  assert.equal(count(() => []), undefined)
+  assert.deepEqual(count(), { unread: 2, running: 1 })
+})
+
 test('工作区树沿真实目录边界汇总，普通分组只统计自身', () => {
   const list = sessionList(session('one', { running: true }), session('two', { running: true }), session('three'), session('four'))
   const statuses = new Map([['three', { completionUnread: true }], ['four', { completionUnread: true }]])
