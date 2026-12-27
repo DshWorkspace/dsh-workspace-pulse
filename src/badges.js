@@ -5,12 +5,14 @@ const rowSelector = '[role="treeitem"]:is([data-row-key^="workspace:"], [data-ro
 const badgeSelector = '[data-dsh-workspace-pulse]'
 
 /** 原生 Workspace 行没有标记插槽，使用行身份添加可独立清除的数字。 */
-export function observeBadges(document, labelFor) {
+export function observeBadges(document, labelFor, readCounts) {
   const style = document.createElement('style')
   style.textContent = css
   document.head.append(style)
 
   let counts = new Map()
+  const marked = new WeakSet()
+  let dirty = false
   let queued = false
   let disposed = false
 
@@ -39,9 +41,17 @@ export function observeBadges(document, labelFor) {
   function render() {
     queued = false
     if (disposed) return
+    // 同一次状态变化可能同时通知会话、状态和分组。等已有的渲染微任务读取最终快照。
+    if (dirty) {
+      dirty = false
+      counts = readCounts()
+    }
     for (const row of document.querySelectorAll(`${listSelector} ${rowSelector}`)) {
       const id = row.getAttribute('data-row-key')
       const activity = row.getAttribute('aria-expanded') === 'false' ? counts.get(id) : undefined
+      if (!activity && !marked.has(row)) continue
+      if (activity) marked.add(row)
+      else marked.delete(row)
       // 从操作按钮往左插入，任一计数重新出现时仍保持绿左蓝右。
       const actions = row.lastElementChild
       const running = renderBadge(row, 'running', activity?.running, actions)
@@ -65,8 +75,8 @@ export function observeBadges(document, labelFor) {
 
   return {
     refresh,
-    update(next) {
-      counts = next
+    update() {
+      dirty = true
       refresh()
     },
     dispose() {

@@ -10,6 +10,21 @@ function sessionList(...sessions) {
   return { ids: sessions.map(row => row.id), byId: Object.fromEntries(sessions.map(row => [row.id, row])), projectionsBySession: {} }
 }
 
+test('多个逻辑位置共享同一份活动投影，空闲会话不读取展示字段', () => {
+  const idle = session('idle')
+  const active = session('active', { running: true })
+  const list = sessionList(idle, active)
+  let idleReads = 0
+  let activeReads = 0
+  Object.defineProperty(idle, 'title', { get() { idleReads++; return 'idle' } })
+  Object.defineProperty(active, 'title', { get() { activeReads++; return 'active' } })
+  const rows = new Map(['workspace:a', 'workspace:copy', 'group:a'].map(key => [key, ['idle', 'active', 'missing']]))
+  const counts = activityCounts({ items: [], pinnedSessionIds: [], archivedSessionIds: [] }, list, new Map(), view, null, rows)
+  for (const key of rows.keys()) assert.deepEqual(counts.get(key), { unread: 0, running: 1 })
+  assert.equal(idleReads, 0)
+  assert.ok(activeReads <= 1)
+})
+
 test('同组会话并行运行，结束后独立扣除，实时状态优先于列表摘要', () => {
   const list = sessionList(session('one', { running: true }), session('two'), session('archived', { running: true }))
   const workspaces = { items: [workspace('a', '/a', 'one', 'two', 'archived')], archivedSessionIds: ['archived'], pinnedSessionIds: [] }

@@ -24,16 +24,17 @@ export function apply(ctx) {
     const status = ctx.uiSession.sessionStatus
     const sessions = ctx.sessions.list
     const { list: workspaces, sidebarFilter } = ctx.workspaces
-    const badges = observeBadges(document, (kind, count) => t(kind + (count === 1 ? 'One' : 'Many'), { count }))
     let view
     let stopView
     let groupRows
 
-    function refreshCounts() {
+    function readCounts() {
       const settings = view?.getSnapshot()
-      badges.update(settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(),
-        settings, sidebarFilter?.getSnapshot().filterRows, groupRows) : new Map())
+      return settings ? activityCounts(workspaces.getSnapshot(), sessions.getSnapshot(), status.getSnapshot(),
+        settings, sidebarFilter?.getSnapshot().filterRows, groupRows) : new Map()
     }
+    const badges = observeBadges(document, (kind, count) => t(kind + (count === 1 ? 'One' : 'Many'), { count }), readCounts)
+    const refreshCounts = badges.update
 
     function followView() {
       // WorkspaceBrowser 的 handle 返回与原生侧栏共用的浏览状态实例。
