@@ -44,11 +44,10 @@
     "package:plugin": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-api-session-controller": "0.2.3-alpha.2",
-    "@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.2",
-    "@deepseek-ai/dsh-util-text-search": "0.2.3-alpha.2",
-    "@deepseek-ai/dsh-util-values": "0.2.3-alpha.2",
-    "@deepseek-ai/dsh-util-workspace-path": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-util-text-search": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-util-values": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-util-workspace-path": "0.4.0-rc.1",
     "esbuild": "0.27.4",
     "playwright-core": "1.64.1"
   }

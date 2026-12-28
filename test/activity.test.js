@@ -51,6 +51,28 @@ test('运行中的子智能体归到主会话，主会话同时运行也只计�
   assert.equal(counts(), undefined)
 })
 
+test('右侧对话不占侧栏行，不额外贡献运行和未读计数', () => {
+  const list = sessionList(session('main', { running: true }),
+    session('side', { origin: 'side', parentId: 'main', running: true }))
+  const workspaces = { items: [workspace('a', '/a', 'main', 'side')], archivedSessionIds: [], pinnedSessionIds: [] }
+  const statuses = new Map()
+  const counts = () => activityCounts(workspaces, list, statuses, view).get('workspace:a')
+  assert.deepEqual(counts(), { unread: 0, running: 1 })
+  statuses.set('side', { running: false, completionUnread: true })
+  statuses.set('main', { running: false })
+  assert.equal(counts(), undefined)
+})
+
+test('旧视图未保存归档筛选时沿用侧栏默认值，来源筛选也读取相同值', () => {
+  const list = sessionList(session('one', { running: true }), session('archived', { running: true }))
+  const workspaces = { items: [workspace('a', '/a', 'one', 'archived')], archivedSessionIds: ['archived'], pinnedSessionIds: [] }
+  const counts = activityCounts(workspaces, list, new Map(), { groupBy: 'workspace' }, (items, _, state) => {
+    assert.equal(state.archivedFilter, 'default')
+    return items
+  })
+  assert.deepEqual(counts.get('workspace:a'), { unread: 0, running: 1 })
+})
+
 test('未读数与原生绿点一致，已读后扣除，运行和等待交互优先', () => {
   const ids = ['done', 'failed', 'pending', 'working', 'archived']
   const list = sessionList(...ids.map(id => session(id)))
@@ -102,6 +124,25 @@ test('工作区树沿真实目录边界汇总，普通分组只统计自身', ()
   assert.deepEqual(activityCounts(workspaces, list, statuses, view), own)
   assert.deepEqual(activityCounts(workspaces, list, statuses, { ...view, groupBy: 'workspace-tree' }),
     new Map([...own, ['workspace:root', { unread: 2, running: 1 }], ['workspace:middle', { unread: 1, running: 1 }]]))
+})
+
+test('同主目录工作区按 ID 独立计数，树中只有侧栏选中的父行汇总子目录', () => {
+  const list = sessionList(session('one', { cwd: '/extra' }), session('two', { running: true }), session('child'))
+  const statuses = new Map([['one', { completionUnread: true }], ['child', { completionUnread: true }]])
+  const workspaces = { items: [
+    { ...workspace('a', '/project', 'one'), defaultEnvironmentId: 'env-a' },
+    { ...workspace('b', '/project', 'two'), defaultEnvironmentId: 'env-b' },
+    workspace('child', '/project/src', 'child'),
+    workspace('extra', '/extra'),
+  ], archivedSessionIds: [], pinnedSessionIds: [] }
+  const tree = { ...view, groupBy: 'workspace-tree' }
+  assert.deepEqual(activityCounts(workspaces, list, statuses, tree), new Map([
+    ['workspace:a', { unread: 1, running: 0 }], ['workspace:b', { unread: 1, running: 1 }],
+    ['workspace:child', { unread: 1, running: 0 }],
+  ]))
+  const filtered = activityCounts(workspaces, list, statuses, tree, rows => rows.filter(row => row.workspaceId !== 'b'))
+  assert.deepEqual(filtered.get('workspace:a'), { unread: 2, running: 0 })
+  assert.equal(filtered.has('workspace:b'), false)
 })
 
 test('逻辑行以 Order 筛选后的会话为准，忽略原生视图偏好，保留归档和实时状态规则', () => {

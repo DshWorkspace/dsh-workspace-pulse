@@ -11,3 +11,8 @@
 - 一轮刷新合并读取列表、状态和分组快照。可能有未读、运行中或子智能体的会话只投影一次，原行、副本和父组按各自成员汇总。
 
 插件通过 DSH 的客户端会话状态和 Workspace 服务取得实时数据，复用原生侧栏的会话投影与目录层级规则。在原生 Workspace 行上添加计数，并随插件停用清理。使用隔离 Web profile、真实浏览器和本地测试模型验证并行会话的计数、未读与已读切换、颜色和顺序、展开与折叠、嵌套汇总及插件停用。
+
+## DSH 0.3 与 0.4 兼容
+
+- 两端共用一份客户端包。保留 `uiSession.sessionStatus` 注入名，0.4 的 Cordis 会将它解析为 `uiSession:sessionStatus`。复用 0.4 的 `deriveFlat` 排除右侧对话，视图未保存归档筛选时沿用原生默认值 `default`。
+- `sidebar.workspaces` 中的行键为 `workspace:<workspaceId>`。只按 `sessionIds` 统计成员。树视图用主目录 `path` 寻找父级，同主目录时由筛选后列表中最后一个匹配的工作区承接子目录。附加目录不参与汇总。

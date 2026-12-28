@@ -23,7 +23,8 @@ Pulse 复用 DSH 会话状态投影、现有计数规则和标记渲染。分组
 
 ### 自动验证
 
-两个项目分别运行 `npm test` 和 `npm run package:plugin`。在 Pulse 项目设置 `DSH_WORKSPACE_PULSE_DSH_BIN` 和 `DSH_WORKSPACE_PULSE_CHROMIUM` 指向 DSH Web 0.3.0-rc.2 的 CLI 和 Chromium。
+两个项目分别运行 `npm test` 和 `npm run package:plugin`。在 Pulse 项目设置 `DSH_WORKSPACE_PULSE_CHROMIUM` 指向 Chromium，分别用 `DSH_WORKSPACE_PULSE_DSH_BIN` 指向 DSH Web `0.3.0-rc.2` 和 `0.4.0-rc.1` 的 CLI，验证同一个安装包。
 
-- `npm run test:web` 默认验收 Pulse 单独使用。设置 `DSH_ORDER_PLUGIN` 指向 Order 安装包后，同一命令追加分组联动用例。加上 `-- --order-first` 反转安装顺序。
+- `npm run test:web` 默认验收 Pulse 单独使用，含归档筛选。0.4 可用 `npm run test:web -- --multi-directory` 验证多目录和同主目录工作区。
+- 设置 `DSH_ORDER_PLUGIN` 指向 Order 安装包后，验收分组联动和副本去重。加上 `-- --order-first` 反转安装顺序。
 - 同时设置 `DSH_CODEX_PLUGIN` 指向共存版安装包，可用隔离的空 Codex 清单验证聚合页 Agents 筛选。测试会话由本地模型创建。

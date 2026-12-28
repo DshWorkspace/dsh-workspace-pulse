@@ -39,7 +39,8 @@ export function activityCounts(workspaces, sessions, statuses, view, filterRows,
   const rowState = {
     archivedSessionIds: workspaces.archivedSessionIds,
     pinnedSessionIds: workspaces.pinnedSessionIds,
-    archivedFilter: view.archivedFilter,
+    // 早期保存的侧栏视图没有该字段，与原生侧栏一样默认隐藏归档会话。
+    archivedFilter: view.archivedFilter ?? 'default',
   }
   // 按分组时 DSH 仍保留之前的视图偏好，不能再按目录路径累加。
   const items = groupRows ? Array.from(groupRows, ([workspaceId, sessionIds]) => ({ workspaceId, sessionIds }))
@@ -48,6 +49,7 @@ export function activityCounts(workspaces, sessions, statuses, view, filterRows,
   if (!activity.size) return counts
 
   const nested = !groupRows && view.groupBy === 'workspace-tree'
+  // 多目录工作区的 path 是主目录。与侧栏一致，同路径的最后一行承接子目录，各行自身仍按 ID 统计。
   const idsByPath = new Map(nested ? items.map(({ path, workspaceId }) => [path, workspaceId]) : [])
   const paths = [...idsByPath.keys()]
   for (const item of items) {

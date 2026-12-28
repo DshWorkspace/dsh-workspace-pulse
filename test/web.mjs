@@ -16,6 +16,7 @@ const runtime = join(root, '.runtime')
 const dsh = process.env.DSH_WORKSPACE_PULSE_DSH_BIN ?? 'dsh'
 const order = process.env.DSH_ORDER_PLUGIN
 const codex = process.env.DSH_CODEX_PLUGIN
+const multiDirectory = process.argv.includes('--multi-directory')
 const artifact = join(root, 'artifacts', `${pkg.name}-${pkg.version}.tgz`)
 const prompts = ['Hold fixture one', 'Hold fixture two', 'Hold fixture child']
 
@@ -65,14 +66,31 @@ async function seedWorkspaces(home) {
   const sibling = join(home, 'Pulse Other')
   await Promise.all([mkdir(child, { recursive: true }), mkdir(sibling)])
   const time = new Date().toISOString()
-  const workspaces = Object.fromEntries([[parent, 'Pulse Parent'], [child, 'Pulse Child'], [sibling, 'Pulse Other']]
-    .map(([path, title]) => [randomUUID(), { path, title, sessionIds: [], createdAt: time, updatedAt: time }]))
-  const workspaceIds = Object.keys(workspaces)
+  const other = ['Pulse Other', sibling]
+  const rows = [['Pulse Parent', parent], ['Pulse Child', child], other]
+  const tables = { workspaces: {} }
+  if (multiDirectory) {
+    // 只有 Pulse Parent 是原生树的父行。另两行分别将同一路径作为附加目录和主目录。
+    other.push(parent)
+    rows.unshift(['Pulse Twin', parent])
+    tables.environments = {}
+  }
+  for (const [title, ...paths] of rows) {
+    const row = { title, sessionIds: [], createdAt: time, updatedAt: time }
+    if (multiDirectory) {
+      row.defaultEnvironmentId = randomUUID()
+      tables.environments[row.defaultEnvironmentId] = {
+        resources: paths.map(path => ({ kind: 'dir', path })), createdAt: time, updatedAt: time,
+      }
+    } else row.path = paths[0]
+    tables.workspaces[randomUUID()] = row
+  }
+  const workspaceIds = Object.keys(tables.workspaces)
   await mkdir(join(home, 'storages'))
   await writeFile(join(home, 'storages', 'workspace.json'), JSON.stringify({
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: multiDirectory ? 3 : 2 },
     global: { initialized: true, workspaceIds, defaultWorkspaceId: workspaceIds[0], pinnedSessionIds: [], archivedSessionIds: [] },
-    tables: { workspaces },
+    tables,
   }))
 }
 
@@ -140,6 +158,7 @@ try {
   const parent = row('Pulse Parent')
   const child = row('Pulse Child')
   const other = row('Pulse Other')
+  const twin = row('Pulse Twin')
   const badge = '[data-dsh-workspace-pulse]'
   const running = (workspace, n) => workspace.getByRole('img', { name: `${n} session${n === 1 ? '' : 's'} running`, exact: true })
   const unread = workspace => workspace.getByRole('img', { name: '1 unread session', exact: true })
@@ -180,6 +199,8 @@ try {
     })))
     assert.deepEqual(badges.map(b => [b.label, b.text]), [['1 unread session', '1'], ['1 session running', '1']])
     const [left, right] = badges
+    const bounds = await workspace.boundingBox()
+    assert.ok(bounds.x <= left.left && right.right <= bounds.x + bounds.width)
     assert.ok(left.right <= right.left)
     assert.ok(left.color[1] > Math.max(left.color[0], left.color[2]))
     assert.ok(right.color[2] > Math.max(right.color[0], right.color[1]))
@@ -190,6 +211,18 @@ try {
   async function option(name) {
     await page.getByRole('button', { name: 'View options', exact: true }).click()
     await menu(name).click()
+  }
+
+  // 0.3 在卡片上切换，0.4 从左侧列表进入包详情。只操作对应包的总开关。
+  async function pluginSwitch(name) {
+    const entry = page.locator(`[data-plugin-package="${name}"]`)
+    await entry.waitFor()
+    const toggle = entry.getByRole('switch')
+    if (await toggle.isVisible()) return toggle
+    const button = entry.getByRole('button')
+    const title = await button.getAttribute('aria-label')
+    await button.click()
+    return page.locator(`[data-plugin-detail="${name}"]`).getByRole('switch', { name: `Enable ${title}`, exact: true })
   }
 
   // 使用真实的移动、复制和折叠操作。父目录与子目录的物理关系只在原生树中参与计数。
@@ -290,12 +323,18 @@ try {
     console.log('聚合页切换 Agents 后，父组和最近项目计数随来源更新')
   }
 
-  const first = await startSession(parent, 'Pulse Parent', prompts[0], true)
+  // 初始草稿属于列表第一项。同主目录也不能复用另一个工作区的草稿。
+  const first = await startSession(parent, 'Pulse Parent', prompts[0], !multiDirectory)
   const second = await startSession(parent, 'Pulse Parent', prompts[1])
   await collapse(parent)
   await running(parent, 2).waitFor()
   assert.equal(await running(parent, 2).textContent(), '2')
   assert.equal(await other.locator(badge).count(), 0)
+  if (multiDirectory) {
+    await collapse(twin)
+    await collapse(other)
+    assert.equal(await twin.locator(badge).count(), 0)
+  }
   await parent.click()
   await parent.locator(badge).waitFor({ state: 'detached' })
   await collapse(parent)
@@ -341,18 +380,36 @@ try {
   await option('Workspace Tree')
   await checkPair(parent)
   await child.waitFor({ state: 'detached' })
+  if (multiDirectory) {
+    await twin.waitFor()
+    assert.equal(await twin.locator(badge).count(), 0)
+    assert.equal(await other.locator(badge).count(), 0)
+    console.log('多目录和同主目录下，运行与未读计数只出现在原生树对应的父行')
+  }
   if (order) await checkGroups()
   if (order && codex) await checkSources()
-  // 0.3 将插件管理移到了侧栏，0.2 仍从设置对话框进入。
-  const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
-  if (!await plugins.isVisible()) {
-    await page.getByRole('button', { name: 'Account menu', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  if (!order) {
+    await parent.click()
+    await second.click({ button: 'right' })
+    await menu('Archive session').click()
+    await second.waitFor({ state: 'detached' })
+    await collapse(parent)
+    await running(parent, 1).waitFor()
+    assert.equal(await parent.locator(badge).count(), 1)
+    await option('Archived only')
+    await parent.waitFor()
+    await parent.locator(badge).first().waitFor({ state: 'detached' })
+    await parent.click()
+    await second.waitFor()
+    await collapse(parent)
+    await option('All conversations (show archived)')
+    await running(parent, 1).waitFor()
+    assert.equal(await parent.locator(badge).count(), 1)
+    console.log('归档后移除未读，切换归档筛选时同步子工作区计数')
   }
-  await plugins.click()
-  const card = page.locator(`[data-plugin-package="${pkg.name}"]`)
+  await page.getByRole('button', { name: 'Plugins', exact: true }).click()
   if (order) {
-    const toggle = page.locator('[data-plugin-package="dsh-ws-manager"]').getByRole('switch')
+    const toggle = await pluginSwitch('dsh-ws-manager')
     await toggle.click()
     await group('Outer').waitFor({ state: 'detached' })
     await checkPair(parent)
@@ -363,12 +420,13 @@ try {
     await running(group('Recent projects'), 1).waitFor({ state: 'detached' })
     await group('Outer').locator('[data-dsh-workspace-pulse="unread"]').waitFor()
   } else await running(parent, 1).waitFor()
-  await card.getByRole('switch').click()
+  const toggle = await pluginSwitch(pkg.name)
+  await toggle.click()
   await page.locator(badge).first().waitFor({ state: 'detached' })
   await (order ? group('Outer') : parent).waitFor()
   if (order) {
     // 分组保持折叠，没有新的树操作，重新启用 Pulse 也要立即取得当前成员。
-    await card.getByRole('switch').click()
+    await toggle.click()
     await group('Outer').locator('[data-dsh-workspace-pulse="unread"]').waitFor()
     console.log('两个插件分别停用和重新启用后，计数随当前视图恢复')
   }
