@@ -206,6 +206,29 @@ try {
     assert.ok(right.color[2] > Math.max(right.color[0], right.color[1]))
   }
 
+  // 行框居中时字形仍可能偏低。用截图中比浅色底更鲜明的像素测量数字上下留白。
+  async function checkDigitCenter(counter) {
+    const png = await counter.screenshot()
+    const [top, bottom] = await page.evaluate(async data => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      const { width, height } = image
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, width, height).data
+      const rows = Array(height).fill(0)
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = pixels.subarray(i, i + 3)
+        const y = Math.floor(i / 4 / width)
+        rows[y] = Math.max(rows[y], Math.max(r, g, b) - Math.min(r, g, b))
+      }
+      const threshold = Math.max(...rows) / 2
+      return [rows.findIndex(v => v > threshold), rows.reverse().findIndex(v => v > threshold)]
+    }, png.toString('base64'))
+    assert.ok(top > 0 && bottom > 0 && Math.abs(top - bottom) <= 1, `计数数字上方留白 ${top}px，下方留白 ${bottom}px`)
+  }
+
   const menu = name => page.getByRole('menuitem', { name, exact: true })
   const group = title => page.locator('[data-row-key^="group:"]').filter({ has: page.getByText(title, { exact: true }) })
   async function option(name) {
@@ -341,6 +364,8 @@ try {
   await running(parent, 2).waitFor()
   runs.get(prompts[0]).finish.resolve()
   await checkPair(parent)
+  await checkDigitCenter(unread(parent))
+  await checkDigitCenter(running(parent, 1))
   await parent.hover()
   await parent.getByRole('button', { name: 'New session in Pulse Parent', exact: true }).waitFor()
   assert.equal(await parent.locator(`${badge}:visible`).count(), 0)

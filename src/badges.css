@@ -16,6 +16,18 @@
   line-height: 1;
 }
 
+/* 数字的高度接近大写字母。用空项的底边定位基线，让数字占据的区域居中。 */
+@supports (block-size: 1cap) {
+  [data-dsh-workspace-pulse] {
+    align-items: baseline;
+  }
+
+  [data-dsh-workspace-pulse]::before {
+    content: "";
+    block-size: calc(50% + 0.5cap);
+  }
+}
+
 [data-dsh-workspace-pulse="unread"] {
   color: var(--dsw-alias-state-success-primary, currentColor);
 }
