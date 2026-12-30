@@ -5,7 +5,7 @@
 适用于 DeepSeek Harness Web `0.3.x` 和 `0.4.x`。将下方路径替换为 `.tgz` 安装包的实际路径。
 
 ```sh
-dsh plugin --profile web add /绝对路径/dsh-workspace-pulse-0.1.4.tgz
+dsh plugin --profile web add /绝对路径/dsh-workspace-pulse-0.1.5.tgz
 ```
 
 打开 DSH Web，折叠 Workspace 即可查看计数。要停用插件，从侧栏「插件」进入 `dsh-workspace-pulse`，关闭插件。
