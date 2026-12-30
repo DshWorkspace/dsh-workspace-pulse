@@ -41,13 +41,14 @@
     "build": "node scripts/build.mjs",
     "test": "esbuild test/activity.test.js --bundle --platform=node --format=esm --outfile=.runtime/activity.test.mjs && node --test .runtime/activity.test.mjs",
     "test:web": "node test/web.mjs",
-    "package:plugin": "npm run build && node scripts/package.mjs"
+    "package:plugin": "dsh-plugin-pack"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-workspace": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-text-search": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-values": "0.4.0-rc.1",
     "@deepseek-ai/dsh-util-workspace-path": "0.4.0-rc.1",
+    "dsh-plugin-tools": "https://codeload.github.com/DshWorkspace/dsh-plugin-tools/tar.gz/ea035daeba2c0792d605ea0a4a8d3b69f9a62a2e",
     "esbuild": "0.27.4",
     "playwright-core": "1.64.1"
   }
